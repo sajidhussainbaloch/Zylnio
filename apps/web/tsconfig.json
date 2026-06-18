@@ -1,0 +1,24 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "preserve",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowJs": true,
+    "noEmit": true,
+    "incremental": true,
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./src/*"],
+      "@zylnio/api/*": ["../../packages/api/src/*"],
+      "@zylnio/ai/*": ["../../packages/ai/src/*"],
+      "@zylnio/config/*": ["../../packages/config/src/*"],
+      "@zylnio/database/*": ["../../packages/database/src/*"],
+      "@zylnio/types/*": ["../../packages/types/src/*"],
+      "@zylnio/ui/*": ["../../packages/ui/src/*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}

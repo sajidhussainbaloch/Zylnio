@@ -1,0 +1,515 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum Difficulty {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum SpaceStatus {
+  ACTIVE
+  ARCHIVED
+  COMPLETED
+}
+
+enum LessonStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum MasteryLevel {
+  EXPOSED
+  PRACTICED
+  PROFICIENT
+  MASTERED
+}
+
+enum QuizType {
+  LESSON_QUIZ
+  REVIEW_QUIZ
+}
+
+enum QuestionType {
+  MCQ
+  TRUE_FALSE
+  FILL_BLANK
+  SHORT_ANSWER
+}
+
+enum ProjectStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum NotificationType {
+  REMINDER
+  ACHIEVEMENT
+  GROUP_INVITE
+  COURSE_COMPLETE
+}
+
+model User {
+  id                   String    @id @default(uuid())
+  email                String    @unique
+  name                 String?
+  avatarUrl            String?
+  authProvider         String    @default("supabase")
+  plan                 Plan      @default(FREE)
+  apiKeys              Json?
+  useDefaultModels     Boolean   @default(true)
+  dailyLearningMinutes Int       @default(30)
+  streakCount          Int       @default(0)
+  lastActiveDate       DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  learningSpaces   LearningSpace[]
+  quizAttempts     QuizAttempt[]
+  flashcardReviews FlashcardReview[]
+  notes            Note[]
+  skillProgress    SkillProgress[]
+  achievements     Achievement[]
+  notifications    Notification[]
+  certificates     Certificate[]
+  studyGroupMembers StudyGroupMember[]
+  discussions      Discussion[]
+  adminActions     AdminAction[] @relation("AdminActions")
+
+  @@map("users")
+}
+
+model LearningSpace {
+  id                   String      @id @default(uuid())
+  userId               String
+  title                String
+  goal                 String
+  difficulty           Difficulty  @default(BEGINNER)
+  status               SpaceStatus @default(ACTIVE)
+  isGroup              Boolean     @default(false)
+  isPinned             Boolean     @default(false)
+  progressPercent      Float       @default(0)
+  certificateGenerated Boolean     @default(false)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  modules     Module[]
+  skills      Skill[]
+  studyGroup  StudyGroup?
+  notes       Note[]
+  certificate Certificate?
+
+  @@index([userId])
+  @@map("learning_spaces")
+}
+
+model Module {
+  id              String     @id @default(uuid())
+  learningSpaceId String
+  title           String
+  orderIndex      Int
+  estimatedHours  Float?
+  difficulty      Difficulty @default(BEGINNER)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  learningSpace LearningSpace @relation(fields: [learningSpaceId], references: [id], onDelete: Cascade)
+  lessons       Lesson[]
+  projects      Project[]
+
+  @@index([learningSpaceId])
+  @@map("modules")
+}
+
+model Lesson {
+  id                 String       @id @default(uuid())
+  moduleId           String
+  title              String
+  orderIndex         Int
+  content            String
+  learningObjectives Json?
+  keyConcepts        Json?
+  summary            String?
+  estimatedMinutes   Int?
+  status             LessonStatus @default(NOT_STARTED)
+  completedAt        DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  module     Module      @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  videos     Video[]
+  quiz       Quiz?
+  flashcards Flashcard[]
+  notes      Note[]
+
+  @@index([moduleId])
+  @@map("lessons")
+}
+
+model Video {
+  id             String   @id @default(uuid())
+  lessonId       String?
+  youtubeVideoId String
+  title          String
+  channelName    String
+  channelId      String
+  durationSeconds Int?
+  thumbnailUrl   String?
+  startTimestamp Int?
+  endTimestamp   Int?
+  relevanceScore Float?
+  cachedUntil    DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  lesson Lesson? @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+
+  @@index([lessonId])
+  @@index([youtubeVideoId])
+  @@map("videos")
+}
+
+model VideoLibrary {
+  id              String   @id @default(uuid())
+  youtubeVideoId  String   @unique
+  title           String
+  description     String?
+  channelName     String
+  channelId       String
+  durationSeconds Int?
+  thumbnailUrl    String?
+  tags            Json?
+  category        String?
+  difficulty      String?
+  relevanceScore  Float?
+  searchQuery     String
+  cachedUntil     DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([searchQuery])
+  @@index([youtubeVideoId])
+  @@map("video_library")
+}
+
+model Quiz {
+  id        String   @id @default(uuid())
+  lessonId  String   @unique
+  type      QuizType @default(LESSON_QUIZ)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson    Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  questions QuizQuestion[]
+  attempts  QuizAttempt[]
+
+  @@map("quizzes")
+}
+
+model QuizQuestion {
+  id            String       @id @default(uuid())
+  quizId        String
+  questionType  QuestionType
+  questionText  String
+  options       Json?
+  correctAnswer String
+  explanation   String?
+  difficulty    String?
+  orderIndex    Int
+  createdAt     DateTime     @default(now())
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id               String   @id @default(uuid())
+  quizId           String
+  userId           String
+  score            Float
+  answers          Json?
+  timeSpentSeconds Int?
+  completedAt      DateTime?
+  createdAt        DateTime @default(now())
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([quizId])
+  @@index([userId])
+  @@map("quiz_attempts")
+}
+
+model Flashcard {
+  id        String   @id @default(uuid())
+  lessonId  String
+  front     String
+  back      String
+  tags      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  lesson  Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  reviews FlashcardReview[]
+
+  @@index([lessonId])
+  @@map("flashcards")
+}
+
+model FlashcardReview {
+  id             String   @id @default(uuid())
+  flashcardId    String
+  userId         String
+  ease           String
+  intervalDays   Int
+  nextReviewDate DateTime?
+  lastReviewedAt DateTime?
+  reviewCount    Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  flashcard Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([flashcardId])
+  @@index([userId])
+  @@index([nextReviewDate])
+  @@map("flashcard_reviews")
+}
+
+model Note {
+  id              String   @id @default(uuid())
+  lessonId        String?
+  learningSpaceId String
+  userId          String
+  title           String
+  content         String
+  isAiGenerated   Boolean  @default(false)
+  isShared        Boolean  @default(false)
+  isArchived      Boolean  @default(false)
+  deletedAt       DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  lesson        Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  learningSpace LearningSpace  @relation(fields: [learningSpaceId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([lessonId])
+  @@index([userId])
+  @@map("notes")
+}
+
+model Project {
+  id            String        @id @default(uuid())
+  moduleId      String
+  title         String
+  brief         String
+  requirements  Json
+  deliverables  Json
+  rubric        Json?
+  difficulty    Difficulty    @default(BEGINNER)
+  status        ProjectStatus @default(NOT_STARTED)
+  submissionUrl String?
+  aiFeedback    String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  module Module @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@index([moduleId])
+  @@map("projects")
+}
+
+model Skill {
+  id              String   @id @default(uuid())
+  learningSpaceId String
+  name            String
+  category        String?
+  createdAt       DateTime @default(now())
+
+  learningSpace LearningSpace  @relation(fields: [learningSpaceId], references: [id], onDelete: Cascade)
+  progress      SkillProgress[]
+
+  @@unique([learningSpaceId, name])
+  @@index([learningSpaceId])
+  @@map("skills")
+}
+
+model SkillProgress {
+  id                String       @id @default(uuid())
+  userId            String
+  skillId           String
+  level             MasteryLevel @default(EXPOSED)
+  quizScoreAvg      Float?
+  flashcardAccuracy Float?
+  projectCompleted  Boolean      @default(false)
+  lastAssessedAt    DateTime?
+  updatedAt         DateTime     @updatedAt
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, skillId])
+  @@index([userId])
+  @@map("skill_progress")
+}
+
+model StudyGroup {
+  id              String   @id @default(uuid())
+  learningSpaceId String   @unique
+  inviteCode      String   @unique
+  maxMembers      Int      @default(10)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  learningSpace LearningSpace     @relation(fields: [learningSpaceId], references: [id], onDelete: Cascade)
+  members       StudyGroupMember[]
+  discussions   Discussion[]
+
+  @@map("study_groups")
+}
+
+model StudyGroupMember {
+  id           String   @id @default(uuid())
+  studyGroupId String
+  userId       String
+  role         String   @default("MEMBER")
+  joinedAt     DateTime @default(now())
+
+  studyGroup StudyGroup @relation(fields: [studyGroupId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([studyGroupId, userId])
+  @@map("study_group_members")
+}
+
+model Discussion {
+  id           String   @id @default(uuid())
+  studyGroupId String
+  lessonId     String?
+  userId       String
+  content      String
+  parentId     String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  studyGroup StudyGroup  @relation(fields: [studyGroupId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent     Discussion? @relation("ThreadReplies", fields: [parentId], references: [id])
+  replies    Discussion[] @relation("ThreadReplies")
+
+  @@index([studyGroupId])
+  @@map("discussions")
+}
+
+model Certificate {
+  id               String   @id @default(uuid())
+  learningSpaceId  String   @unique
+  userId           String
+  verificationCode String   @unique
+  title            String
+  skillsMastered   Json
+  completedAt      DateTime
+  pdfUrl           String?
+  isPublic         Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  learningSpace LearningSpace @relation(fields: [learningSpaceId], references: [id], onDelete: Cascade)
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("certificates")
+}
+
+model Achievement {
+  id           String   @id @default(uuid())
+  userId       String
+  type         String
+  title        String
+  description  String?
+  badgeIconUrl String?
+  unlockedAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("achievements")
+}
+
+model Notification {
+  id          String   @id @default(uuid())
+  userId      String
+  type        NotificationType
+  title       String
+  body        String?
+  read        Boolean  @default(false)
+  actionUrl   String?
+  createdAt   DateTime @default(now())
+  deliveredAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([read])
+  @@map("notifications")
+}
+
+model AdminAction {
+  id           String   @id @default(uuid())
+  adminUserId  String
+  actionType   String
+  targetUserId String?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  admin User @relation("AdminActions", fields: [adminUserId], references: [id])
+
+  @@index([adminUserId])
+  @@map("admin_actions")
+}
+
+model FeatureFlag {
+  id                String  @id @default(uuid())
+  name              String  @unique
+  description       String?
+  enabled           Boolean @default(false)
+  userSegments      Json?
+  rolloutPercentage Int     @default(100)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@map("feature_flags")
+}
+
+model UserSettings {
+  userId            String   @id @map("user_id")
+  useDefaultModels  Boolean  @default(true) @map("use_default_models")
+  openaiKey         String?  @map("openai_key")
+  anthropicKey      String?  @map("anthropic_key")
+  googleKey         String?  @map("google_key")
+  groqKey           String?  @map("groq_key")
+  openrouterKey     String?  @map("openrouter_key")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("user_settings")
+}
